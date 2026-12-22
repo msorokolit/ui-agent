@@ -1,0 +1,185 @@
+.ui-surface {
+  --action: #315ced;
+  --line: #e1e5eb;
+  box-sizing: border-box;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  color: #202530;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color-scheme: light;
+}
+
+.ui-surface *,
+.ui-surface *::before,
+.ui-surface *::after {
+  box-sizing: border-box;
+}
+
+.ui-surface .ui-column,
+.ui-surface .ui-row {
+  display: flex;
+  gap: 18px;
+}
+
+.ui-surface .ui-column {
+  flex-direction: column;
+}
+
+.ui-surface .ui-row {
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 14px;
+}
+
+.ui-surface .ui-row > .ui-cell {
+  flex: 1 1 136px;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.ui-surface .ui-row > .ui-cell > a2ui-react-card > .ui-card {
+  height: 100%;
+}
+
+.ui-surface .ui-card {
+  padding: clamp(14px, 4cqi, 28px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 2px 5px #17203508;
+}
+
+.ui-surface .ui-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.ui-surface :is(.ui-h1, .ui-h2, .ui-h3) {
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+
+.ui-surface .ui-h1 {
+  font-size: clamp(24px, 6cqi, 34px);
+}
+
+.ui-surface .ui-h2 {
+  font-size: 22px;
+}
+
+.ui-surface .ui-h3 {
+  font-size: 18px;
+}
+
+.ui-surface .ui-caption {
+  color: #626b7d;
+  font-size: 13px;
+}
+
+.ui-surface hr {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.ui-surface label {
+  color: #394050;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.ui-surface .ui-field {
+  display: grid;
+  gap: 7px;
+}
+
+.ui-surface .ui-field :is(input, textarea, select),
+.ui-surface .ui-action {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 10px 13px;
+  border-radius: 9px;
+  border: 1px solid #d5dae3;
+  background: #fff;
+  color: #171c28;
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.ui-surface :is(input, textarea, select, button):focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+.ui-surface .ui-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.ui-surface input[type='checkbox'] {
+  accent-color: var(--action);
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 2px 0;
+  cursor: pointer;
+}
+
+.ui-surface .ui-action {
+  cursor: pointer;
+  font-weight: 550;
+  font-size: 14px;
+  text-align: center;
+}
+
+.ui-surface .ui-primary {
+  background: var(--action);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 1px 2px #2b4dbc24;
+}
+
+.ui-surface .ui-borderless {
+  color: var(--action);
+  border-color: transparent;
+}
+
+.ui-surface .ui-action:hover {
+  box-shadow: inset 0 0 0 99px #12235810;
+}
+
+.ui-surface .ui-primary:hover {
+  color: #fff;
+  background: var(--action);
+}
+
+.ui-surface .ui-action:active {
+  box-shadow: inset 0 0 0 99px #12235825;
+}
+
+.ui-surface .ui-preview-note {
+  position: sticky;
+  bottom: 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 14px auto 0;
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: white;
+  background: #202530;
+  box-shadow: 0 3px 12px #1e233029;
+  font-size: 13px;
+}
