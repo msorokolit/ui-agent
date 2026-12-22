@@ -114,10 +114,10 @@ test('an edit can use a custom answer, keeping the previous draft in context', a
   assert.deepEqual(JSON.parse(requests[0].messages[1].content).current, draft)
 })
 
-test('repeated missing sources force a question even when the model does not ask', async () => {
+test('the model supplies the question after failed grounding checks', async () => {
   const wrong = { ...plan, content: ['Вигадане поле'] }
-  const { last } = await run([wrong, wrong])
-  assert.ok(last.message.question?.options.length)
+  const { last } = await run([wrong, wrong, question])
+  assert.deepEqual(last.message.question, question)
   assert.equal(last.message.draft, undefined)
   assert.equal(last.surface, undefined)
 })

@@ -22,8 +22,6 @@ import {
   Trash2,
 } from 'lucide-react'
 import '@fontsource-variable/inter'
-import { requestedLayout, routineDecision } from '../shared/interaction.js'
-import { Clarification } from '../shared/clarification.js'
 import { compileSurface } from '../shared/a2ui.js'
 import type { Plan, PublicConfig } from '../shared/types.js'
 import { blank, fallback, history, modelTitle, providerNames, send, type Chat } from './chat.js'
@@ -112,14 +110,6 @@ function App() {
   const started = !!messages.length || busy
   const last = messages.at(-1)
   const asking = last?.role === 'assistant' && last.question
-  // Reopening a legacy chat must not automatically send it to a provider.
-  const obsolete =
-    asking &&
-    routineDecision(
-      asking.question,
-      requestedLayout(messages.filter((m) => m.role === 'user').map((m) => m.text)),
-    )
-  const invalidOptions = asking && !Clarification.safeParse(asking).success
   const previous = messages.findLast((m) => m.role === 'assistant' && m.draft)
   const surface = useMemo(() => {
     if (previous?.role !== 'assistant' || !previous.draft) return
@@ -184,19 +174,14 @@ function App() {
     textarea.current?.focus()
   }
 
-  async function submit(text: string, retryQuestion = false) {
+  async function submit(text: string) {
     text = text.trim()
-    if ((!text && !retryQuestion) || controller.current) return
+    if (!text || controller.current) return
     const run = new AbortController()
     controller.current = run
-    // Regenerate a legacy clarification from the original turn without
-    // sending the button label as data or creating a second user message.
-    const pending: Chat = {
-      ...chat,
-      messages: retryQuestion ? messages.slice(0, -1) : [...messages, { role: 'user', text }],
-    }
+    const pending: Chat = { ...chat, messages: [...messages, { role: 'user', text }] }
     setChat(pending)
-    if (!retryQuestion) setValue('')
+    setValue('')
     setProgress('З’єднуюся з моделлю')
     setError('')
     try {
@@ -218,7 +203,7 @@ function App() {
       })
     } catch (e) {
       setChat(chat)
-      if (!retryQuestion) setValue(text)
+      setValue(text)
       if (!run.signal.aborted)
         setError(
           e instanceof Error && !(e instanceof TypeError || e instanceof SyntaxError)
@@ -278,9 +263,7 @@ function App() {
                     <Star />
                     <div>
                       {m.plan && <PlanDetails plan={m.plan} />}
-                      <div>
-                        {m === last && obsolete ? 'Цей крок не потребує підтвердження.' : m.text}
-                      </div>
+                      <div>{m.text}</div>
                       {m.draft && m !== previous && (
                         <button disabled={busy} className="branch" onClick={() => branch(i)}>
                           <History />
@@ -289,18 +272,12 @@ function App() {
                       )}
                       {m.question && i === messages.length - 1 && (
                         <div className="answers">
-                          {obsolete ? (
-                            <button onClick={() => submit('', true)}>Продовжити створення макета</button>
-                          ) : invalidOptions ? (
-                            <button onClick={() => submit('', true)}>Оновити варіанти відповідей</button>
-                          ) : (
-                            m.question.options.map((a) => (
-                              <button key={a} onClick={() => submit(a)}>
-                                {a}
-                                <ArrowUpRight />
-                              </button>
-                            ))
-                          )}
+                          {m.question.options.map((option, index) => (
+                            <button key={index} onClick={() => submit(option)}>
+                              {option}
+                              <ArrowUpRight />
+                            </button>
+                          ))}
                           <button onClick={() => textarea.current?.focus()}>
                             <PencilLine />
                             Своя відповідь

@@ -79,8 +79,6 @@ export function isGrounded(text: string, userTurns: readonly string[]): boolean 
   return userTurns.some((turn) => pattern.test(turn.normalize()))
 }
 
-export class MissingSourceError extends Error {}
-
 function validateTree({ components }: Draft, userTurns: readonly string[]) {
   const nodes = new Map(components.map((node) => [node.id, node]))
   if (nodes.size !== components.length) throw new Error('Duplicate component IDs')
@@ -101,20 +99,18 @@ function validateTree({ components }: Draft, userTurns: readonly string[]) {
       }
       for (const label of [node.nextLabel, node.backLabel]) {
         if (label && !isGrounded(label, userTurns)) {
-          throw new MissingSourceError(
-            'Ungrounded navigation label. Omit it to use the built-in control.',
-          )
+          throw new Error('Ungrounded navigation label. Omit it to use the built-in control.')
         }
       }
     }
     if ('text' in node && !isGrounded(node.text, userTurns)) {
-      throw new MissingSourceError(`Ungrounded text at ${id}. Copy exact user text or ask for it.`)
+      throw new Error(`Ungrounded text at ${id}. Copy exact user text or ask for it.`)
     }
     if ('options' in node) {
       if (new Set(node.options).size !== node.options.length)
         throw new Error(`Duplicate options at ${id}`)
       if (node.options.some((option) => !isGrounded(option, userTurns))) {
-        throw new MissingSourceError(`Ungrounded option at ${id}. Ask for the exact options.`)
+        throw new Error(`Ungrounded option at ${id}. Ask for the exact options.`)
       }
     }
   }

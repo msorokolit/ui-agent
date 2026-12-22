@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
 import { z } from 'zod'
+import { QuestionSchema } from '../shared/clarification.js'
 import { compileSurface, DraftSchema } from '../shared/a2ui.js'
 import type {
   AgentEvent,
@@ -41,7 +42,7 @@ const chatSchema = providerSchema.extend({
         z.strictObject({
           role: z.literal('assistant'),
           text,
-          question: z.strictObject({ question: text, options: z.array(text).max(12) }).optional(),
+          question: QuestionSchema.optional(),
           plan: z.strictObject({ intent: text, design: text, steps: z.array(text).max(20) }).optional(),
           draft: DraftSchema.optional(),
         }),
