@@ -30,12 +30,14 @@ what to call them or how to move between steps. Never generate separate navigati
 The renderer owns built-in controls. Exclude them from content. Include explicit nextLabel/backLabel
 overrides only when the user supplied custom labels, once each. Never infer data, optional steps, skip rules,
 validation, consent, final business actions, submissions or side effects.
-When clarification is necessary, return only {"question":"...","options":["...","..."]}.
+When clarification is necessary, return only {"question":"...","options":["...","..."],"multiple":true}.
 Ask one focused question about the next unresolved requirement. Use the conversation, including
 earlier decisions, to avoid asking for information already supplied. For multi-step flows follow the user's order.
-Offer 2-5 distinct, concise answers to that question, in the user's language. Each option will be sent
-verbatim as the user's answer. Use concrete choices, not instructions or questions. The client already
-supports a custom reply. Use an empty array when only the user can provide the exact data.`
+Offer 2-5 distinct, concise answers in the user's language. Use concrete choices, not instructions or questions.
+Set multiple to true for choices that can be combined, such as fields to include. Offer one item per option.
+Set multiple to false for mutually exclusive alternatives, such as the number of steps or a yes/no decision.
+The user can send selected options on separate lines and add their own text. Only the user's reply confirms
+choices. Use an empty array and multiple false when only the user can provide the exact data.`
 
 const instructions = {
   plan: `STAGE: plan. Identify the intent and design the layout, or ask a question.

@@ -45,6 +45,11 @@ model.post('/v1/chat/completions', (req, res) => {
     result = completeRegistrationReply(system.content)
   } else if (conversation[0].text === 'Зроби багатокрокову форму реєстрації') {
     result = registrationReply(text)
+  } else if (conversation[0].text === 'Форма контактів') {
+    result =
+      conversation.length === 1
+        ? { multiple: true, question: 'Які поля додати?', options: ['Ім’я', 'Телефон', 'Email'] }
+        : { question: 'Яку кнопку додати?', options: ['Зберегти', 'Надіслати'] }
   } else if (conversation.length === 1) {
     result = { question: 'Яке поле додати?', options: ['Ім’я', 'Email'] }
   } else if (system.content.includes('STAGE: plan')) {

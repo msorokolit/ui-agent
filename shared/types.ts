@@ -1,9 +1,10 @@
 import type { Draft, SurfaceMessages } from './a2ui.js'
+import type { Question } from './clarification.js'
 
 export type Provider = 'lmstudio' | 'openai'
 export type ModelConfig = { model: string; baseURL: string; apiKey: string }
 export type PublicConfig = Record<Provider, { model: string; configured: boolean }>
-export type Question = { question: string; options: string[] }
+export type { Question }
 export type Plan = { intent: string; design: string; steps: string[] }
 export type ChatMessage =
   | { role: 'user'; text: string }

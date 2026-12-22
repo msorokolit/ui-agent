@@ -6,4 +6,9 @@ const text = z
   .string()
   .max(8000)
   .refine((value) => !!value.trim())
-export const QuestionSchema = z.strictObject({ question: text, options: z.array(text).max(12) })
+export const QuestionSchema = z.strictObject({
+  question: text,
+  options: z.array(text).max(12),
+  multiple: z.boolean().optional(),
+})
+export type Question = z.infer<typeof QuestionSchema>

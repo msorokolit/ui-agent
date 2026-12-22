@@ -45,6 +45,34 @@ test('the agent supplies the options, including free-form requests', () => {
   }
 })
 
+test('the model controls selection mode and only submitted choices supply UI copy', () => {
+  for (const multiple of [true, false]) {
+    const flow = new Workflow([prompt], () => {})
+    const reply = { question: 'Які поля додати?', options: ['Ім’я', 'Телефон', 'Email'], multiple }
+    flow.advance(JSON.stringify(reply))
+    assert.deepEqual(flow.result?.message.question, reply)
+  }
+  const question = {
+    question: 'Які поля додати?',
+    options: ['Ім’я', 'Телефон', 'Email'],
+    multiple: true,
+  }
+  const flow = new Workflow(
+    [
+      { role: 'user', text: 'Форма з двома кроками' },
+      { role: 'assistant', text: question.question, question },
+      { role: 'user', text: 'Ім’я\nEmail' },
+    ],
+    () => {},
+  )
+  flow.advance(JSON.stringify({ ...plan, content: question.options }))
+  assert.match(JSON.parse(flow.prompt().input).feedback, /Телефон/)
+  flow.advance(JSON.stringify(plan))
+  flow.advance(JSON.stringify(draft))
+  flow.advance(JSON.stringify({ approved: true }))
+  assert.ok(flow.result?.surface)
+})
+
 test('invalid wire data results in format feedback, never a synthetic question', () => {
   const flow = new Workflow([prompt], () => {})
   flow.advance(JSON.stringify({ question: 'Яке поле?', options: [{}] }))

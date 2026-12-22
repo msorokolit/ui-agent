@@ -44,6 +44,88 @@ test('shows model options and advances one registration decision at a time', asy
   await expect(field).toBeFocused()
 })
 
+for (const restored of [false, true]) {
+  test(
+    'combines options in display order for ' + (restored ? 'a saved question' : 'model multiselect'),
+    async ({ page }) => {
+      const prompt = 'Форма контактів'
+      if (restored) {
+        await page.setViewportSize({ width: 360, height: 640 })
+        await page.addInitScript((text) => {
+          const question = {
+            question: 'Які поля додати?',
+            options: ['Ім’я', 'Телефон', ...Array.from({ length: 9 }, (_, i) => 'Поле ' + i), 'Email'],
+          }
+          const messages = [
+            { role: 'user', text },
+            { role: 'assistant', text: question.question, question },
+          ]
+          localStorage.setItem(
+            'a2ui.chats.v1',
+            JSON.stringify([{ id: 'saved', provider: 'lmstudio', messages }]),
+          )
+        }, prompt)
+      }
+      await page.goto('/')
+      const field = page.getByLabel('Повідомлення')
+      if (restored) {
+        const toggle = page.getByRole('button', { name: 'Обрати кілька' })
+        await expect(toggle).toBeInViewport()
+        await toggle.click()
+      } else {
+        await field.fill(prompt)
+        await field.press('Enter')
+      }
+
+      await expect(page.getByText('Які поля додати?', { exact: true })).toBeVisible()
+      const replies: unknown[] = []
+      page.on('request', (request) => {
+        if (request.url().endsWith('/api/chat')) replies.push(request.postDataJSON().messages.slice(2))
+      })
+      const choice = (name: string) => page.getByRole('checkbox', { name, exact: true })
+      const send = page.locator('form').getByRole('button', { name: 'Надіслати', exact: true })
+      await expect(send).toBeDisabled()
+      await choice('Email').check()
+      await choice('Телефон').check()
+      await choice('Ім’я').check()
+      await choice('Телефон').uncheck()
+      if (!restored) await field.fill('Адреса')
+      expect(replies).toHaveLength(0)
+      await expect(send).toHaveText('Надіслати (2)')
+      await expect(send).toBeInViewport()
+      await send.click()
+      await expect(page.getByText('Яку кнопку додати?')).toBeVisible()
+      await expect(page.getByRole('checkbox')).toHaveCount(0)
+      await expect(send).toBeDisabled()
+      expect(replies).toEqual([
+        [{ role: 'user', text: restored ? 'Ім’я\nEmail' : 'Ім’я\nEmail\nАдреса' }],
+      ])
+    },
+  )
+}
+
+test('retains selections and custom text after a failed submission without duplicating them on retry', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const field = page.getByLabel('Повідомлення')
+  await field.fill('Форма контактів')
+  await field.press('Enter')
+  const name = page.getByRole('checkbox', { name: 'Ім’я' })
+  await name.check()
+  await page.getByRole('checkbox', { name: 'Email' }).check()
+  await field.fill('Адреса')
+  await page.route('**/api/chat', (route) => route.abort(), { times: 1 })
+  await field.press('Enter')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(name).toBeChecked()
+  await expect(field).toHaveValue('Адреса')
+  const retry = page.waitForRequest('**/api/chat')
+  await field.press('Enter')
+  expect((await retry).postDataJSON().messages.at(-1).text).toBe('Ім’я\nEmail\nАдреса')
+  await expect(page.getByText('Яку кнопку додати?')).toBeVisible()
+})
+
 test('keeps form values during local step navigation', async ({ page }) => {
   let requests = 0
   page.on('request', (request) => {

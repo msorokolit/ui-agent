@@ -211,6 +211,7 @@ form textarea::placeholder {
   margin-top: 12px;
 }
 .form-tools button:first-child {
+  min-width: 0;
   font-size: 12.5px;
   padding: 7px 6px;
   gap: 7px;
@@ -241,6 +242,15 @@ button.send {
 button.send:disabled {
   background: #4578ff;
 }
+button.send.selected {
+  flex: none;
+  width: auto;
+  border-radius: 20px;
+  padding: 0 14px;
+}
+button.send.selected:disabled {
+  opacity: 0.55;
+}
 button.send svg.lucide-arrow-up {
   width: 21px;
   height: 21px;
@@ -261,7 +271,8 @@ button.primary:hover:not(:disabled) {
 }
 .starters button,
 button.outline,
-.answers button {
+.answers button,
+.answers label {
   border: 1px solid var(--line);
   box-shadow: 0 1px 2px #20254005;
   padding: 8px 13px;
@@ -284,7 +295,8 @@ button.outline,
   color: #0a9d87;
 }
 .starters button:hover,
-.answers button:hover {
+.answers button:hover,
+.answers label:hover {
   border-color: #bed1ff;
   background: #f7faff;
   color: var(--accent);
@@ -527,6 +539,7 @@ main.wide {
 .reply {
   display: flex;
   gap: 11px;
+  scroll-margin-top: 18px;
 }
 .reply > .star {
   width: 22px;
@@ -569,16 +582,55 @@ ol {
   margin: 6px 0 0;
   padding-left: 17px;
 }
+.answer-mode {
+  margin-top: 8px;
+  padding: 6px 4px;
+  font-size: 12px;
+}
+.answer-mode::before {
+  content: '';
+  width: 28px;
+  height: 16px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 8px center, white 5.5px, transparent 6.5px) #a1aabd;
+}
+.answer-mode[aria-pressed='true']::before {
+  background: radial-gradient(circle at 20px center, white 5.5px, transparent 6.5px) var(--accent);
+}
+.answer-mode + .answers {
+  margin-top: 6px;
+}
 .answers {
   margin-top: 13px;
   display: grid;
   gap: 7px;
 }
-.answers button {
+.answers button,
+.answers label {
   border-radius: 11px;
   justify-content: space-between;
   text-align: left;
   overflow-wrap: anywhere;
+}
+.answers label {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.answers input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.answers label:has(:checked) {
+  color: #2049b8;
+  background: #eff4ff;
+  border-color: #9eb8ff;
 }
 .answers button:last-child {
   border: none;

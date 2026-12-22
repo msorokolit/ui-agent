@@ -96,6 +96,7 @@ function App() {
   const [config, setConfig] = useState<PublicConfig>(fallback)
   const [modal, setModal] = useState<'settings' | 'history'>()
   const [value, setValue] = useState('')
+  const [selection, setSelection] = useState<{ multiple: boolean; indices: number[] }>()
   const [progress, setProgress] = useState('')
   const [plan, setPlan] = useState<Plan>()
   const [error, setError] = useState('')
@@ -109,7 +110,12 @@ function App() {
   const busy = !!progress
   const started = !!messages.length || busy
   const last = messages.at(-1)
-  const asking = last?.role === 'assistant' && last.question
+  const asking = last?.role === 'assistant' ? last.question : undefined
+  const multiple = selection?.multiple ?? asking?.multiple ?? false
+  const selected = selection?.indices ?? []
+  const choices = multiple ? (asking?.options.filter((_, i) => selected.includes(i)) ?? []) : []
+  const reply = [...choices, value.trim()].filter(Boolean).join('\n')
+  const tooLong = reply.length > 8000
   const previous = messages.findLast((m) => m.role === 'assistant' && m.draft)
   const surface = useMemo(() => {
     if (previous?.role !== 'assistant' || !previous.draft) return
@@ -148,13 +154,15 @@ function App() {
     field.style.height = Math.min(field.scrollHeight, 160) + 'px'
   }, [value, started, mobileCanvas, expanded])
   useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight
-  }, [messages, progress, plan, error])
+    if (asking) list.current?.lastElementChild?.scrollIntoView({ block: 'start' })
+    else if (list.current) list.current.scrollTop = list.current.scrollHeight
+  }, [messages, progress, plan, error, asking])
 
   function changeChat(next: Chat) {
     setChat(next)
     setError('')
     setValue('')
+    setSelection(undefined)
     setModal(undefined)
     setMobileCanvas(false)
   }
@@ -172,6 +180,12 @@ function App() {
   function fill(text: string) {
     setValue(text)
     textarea.current?.focus()
+  }
+  function toggleChoice(index: number) {
+    setSelection({
+      multiple: true,
+      indices: selected.includes(index) ? selected.filter((i) => i !== index) : [...selected, index],
+    })
   }
 
   async function submit(text: string) {
@@ -196,6 +210,7 @@ function App() {
           case 'error':
             throw new Error(event.text)
           case 'result':
+            setSelection(undefined)
             save({ ...pending, messages: [...pending.messages, event.message] })
             if (event.surface) setMobileCanvas(true)
             break
@@ -203,7 +218,7 @@ function App() {
       })
     } catch (e) {
       setChat(chat)
-      setValue(text)
+      setValue(multiple ? value : text)
       if (!run.signal.aborted)
         setError(
           e instanceof Error && !(e instanceof TypeError || e instanceof SyntaxError)
@@ -270,19 +285,41 @@ function App() {
                           Відкрити версію в новому чаті
                         </button>
                       )}
-                      {m.question && i === messages.length - 1 && (
-                        <div className="answers">
-                          {m.question.options.map((option, index) => (
-                            <button key={index} onClick={() => submit(option)}>
-                              {option}
-                              <ArrowUpRight />
+                      {m === last && asking && (
+                        <>
+                          {asking.options.length > 1 && (
+                            <button
+                              className="answer-mode"
+                              aria-pressed={multiple}
+                              onClick={() => setSelection({ multiple: !multiple, indices: [] })}
+                            >
+                              Обрати кілька
                             </button>
-                          ))}
-                          <button onClick={() => textarea.current?.focus()}>
-                            <PencilLine />
-                            Своя відповідь
-                          </button>
-                        </div>
+                          )}
+                          <div className="answers" role="group" aria-label={asking.question}>
+                            {asking.options.map((option, index) =>
+                              multiple ? (
+                                <label key={index}>
+                                  <input
+                                    type="checkbox"
+                                    checked={selected.includes(index)}
+                                    onChange={() => toggleChoice(index)}
+                                  />
+                                  <span>{option}</span>
+                                </label>
+                              ) : (
+                                <button key={index} onClick={() => submit(option)}>
+                                  {option}
+                                  <ArrowUpRight />
+                                </button>
+                              ),
+                            )}
+                            <button onClick={() => textarea.current?.focus()}>
+                              <PencilLine />
+                              Своя відповідь
+                            </button>
+                          </div>
+                        </>
                       )}
                     </div>
                   </div>
@@ -308,6 +345,11 @@ function App() {
             </div>
           )}
           <div className="compose-area">
+            {tooLong && (
+              <div className="warning" role="alert">
+                Скоротіть відповідь до 8 000 знаків або зніміть частину позначок.
+              </div>
+            )}
             {error && (
               <div className="warning" role="alert">
                 {error} <button onClick={settings}>Налаштування</button>
@@ -316,7 +358,7 @@ function App() {
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                submit(value)
+                if (!tooLong) submit(reply)
               }}
             >
               <textarea
@@ -325,11 +367,13 @@ function App() {
                 ref={textarea}
                 aria-label="Повідомлення"
                 placeholder={
-                  asking
-                    ? 'Напишіть свою відповідь…'
-                    : surface
-                      ? 'Що змінити в макеті?'
-                      : 'Опишіть інтерфейс…'
+                  choices.length
+                    ? 'Додайте свій текст за бажанням…'
+                    : asking
+                      ? 'Напишіть свою відповідь…'
+                      : surface
+                        ? 'Що змінити в макеті?'
+                        : 'Опишіть інтерфейс…'
                 }
                 value={value}
                 disabled={busy}
@@ -337,7 +381,7 @@ function App() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault()
-                    submit(value)
+                    e.currentTarget.form?.requestSubmit()
                   }
                 }}
               />
@@ -357,8 +401,13 @@ function App() {
                     <Square size={14} fill="currentColor" />
                   </button>
                 ) : (
-                  <button type="submit" className="send" aria-label="Надіслати" disabled={!value.trim()}>
-                    <ArrowUp size={21} />
+                  <button
+                    type="submit"
+                    className={choices.length ? 'send selected' : 'send'}
+                    aria-label="Надіслати"
+                    disabled={!reply || tooLong}
+                  >
+                    {choices.length ? `Надіслати (${choices.length})` : <ArrowUp size={21} />}
                   </button>
                 )}
               </div>
