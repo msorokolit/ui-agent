@@ -22,6 +22,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import '@fontsource-variable/inter'
+import { Clarification } from '../shared/clarification.js'
 import { compileSurface } from '../shared/a2ui.js'
 import type { Plan, PublicConfig } from '../shared/types.js'
 import { blank, fallback, history, modelTitle, providerNames, send, type Chat } from './chat.js'
@@ -110,6 +111,7 @@ function App() {
   const started = !!messages.length || busy
   const last = messages.at(-1)
   const asking = last?.role === 'assistant' && last.question
+  const invalidOptions = asking && !Clarification.safeParse(asking).success
   const previous = messages.findLast((m) => m.role === 'assistant' && m.draft)
   const surface = useMemo(() => {
     if (previous?.role !== 'assistant' || !previous.draft) return
@@ -174,14 +176,19 @@ function App() {
     textarea.current?.focus()
   }
 
-  async function submit(text: string) {
+  async function submit(text: string, retryQuestion = false) {
     text = text.trim()
-    if (!text || controller.current) return
+    if ((!text && !retryQuestion) || controller.current) return
     const run = new AbortController()
     controller.current = run
-    const pending: Chat = { ...chat, messages: [...messages, { role: 'user', text }] }
+    // Regenerate a legacy clarification from the original turn without
+    // sending the button label as data or creating a second user message.
+    const pending: Chat = {
+      ...chat,
+      messages: retryQuestion ? messages.slice(0, -1) : [...messages, { role: 'user', text }],
+    }
     setChat(pending)
-    setValue('')
+    if (!retryQuestion) setValue('')
     setProgress('З’єднуюся з моделлю')
     setError('')
     try {
@@ -203,7 +210,7 @@ function App() {
       })
     } catch (e) {
       setChat(chat)
-      setValue(text)
+      if (!retryQuestion) setValue(text)
       if (!run.signal.aborted)
         setError(
           e instanceof Error && !(e instanceof TypeError || e instanceof SyntaxError)
@@ -272,12 +279,16 @@ function App() {
                       )}
                       {m.question && i === messages.length - 1 && (
                         <div className="answers">
-                          {m.question.options.map((a) => (
-                            <button key={a} onClick={() => submit(a)}>
-                              {a}
-                              <ArrowUpRight />
-                            </button>
-                          ))}
+                          {invalidOptions ? (
+                            <button onClick={() => submit('', true)}>Оновити варіанти відповідей</button>
+                          ) : (
+                            m.question.options.map((a) => (
+                              <button key={a} onClick={() => submit(a)}>
+                                {a}
+                                <ArrowUpRight />
+                              </button>
+                            ))
+                          )}
                           <button onClick={() => textarea.current?.focus()}>
                             <PencilLine />
                             Своя відповідь

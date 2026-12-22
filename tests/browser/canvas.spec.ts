@@ -25,6 +25,27 @@ test('interactive A2UI sample, export, device controls and model check', async (
   expect(errors).toEqual([])
 })
 
+test('repairs instruction-like answers and advances one registration decision at a time', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const field = page.getByLabel('Повідомлення')
+  await field.fill('Зроби багатокрокову форму реєстрації')
+  await field.press('Enter')
+
+  const replies = page.locator('.answers').getByRole('button')
+  await expect(page.getByText('Скільки кроків має бути у формі?')).toBeVisible()
+  await expect(replies).toHaveText(['2 кроки', '3 кроки', '4 кроки', 'Своя відповідь'])
+
+  const next = page.waitForRequest('**/api/chat')
+  await page.getByRole('button', { name: '3 кроки', exact: true }).click()
+  expect((await next).postDataJSON().messages.at(-1)).toEqual({ role: 'user', text: '3 кроки' })
+  await expect(page.getByText('Які поля потрібні на першому кроці?')).toBeVisible()
+  await expect(replies).toHaveText(['Email і пароль', 'Номер телефону', 'Своя відповідь'])
+  await page.getByRole('button', { name: 'Своя відповідь' }).click()
+  await expect(field).toBeFocused()
+})
+
 for (const mobile of [false, true]) {
   test('clarify, render, restore chat ' + (mobile ? 'mobile' : 'desktop'), async ({ page }) => {
     if (mobile) await page.setViewportSize({ width: 375, height: 730 })
@@ -57,3 +78,35 @@ for (const mobile of [false, true]) {
     expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
   })
 }
+
+test('a restored legacy question can be regenerated without submitting instructions', async ({
+  page,
+}) => {
+  const original = { role: 'user', text: 'Зроби багатокрокову форму реєстрації' }
+  const question = {
+    question: 'Які кроки потрібні?',
+    options: ['Перерахуйте кроки', 'Які є обов’язковими?'],
+  }
+  await page.addInitScript(
+    ({ original, question }) => {
+      localStorage.setItem(
+        'a2ui.chats.v1',
+        JSON.stringify([
+          {
+            id: 'old',
+            provider: 'lmstudio',
+            messages: [original, { role: 'assistant', text: question.question, question }],
+          },
+        ]),
+      )
+    },
+    { original, question },
+  )
+  await page.goto('/')
+  await expect(page.getByText('Перерахуйте кроки')).toHaveCount(0)
+  const next = page.waitForRequest('**/api/chat')
+  await page.getByText('Оновити варіанти відповідей').click()
+  expect((await next).postDataJSON().messages).toEqual([original])
+  await expect(page.getByRole('button', { name: '3 кроки', exact: true })).toBeVisible()
+  await expect(page.getByText(original.text)).toHaveCount(1)
+})

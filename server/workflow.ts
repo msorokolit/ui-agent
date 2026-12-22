@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { Clarifications, questionRules, scopeQuestion } from './clarification.js'
 import {
   compileSurface,
   MissingSourceError,
@@ -7,17 +8,9 @@ import {
   isGrounded,
   type Draft,
 } from '../shared/a2ui.js'
-import type { AgentEvent, ChatMessage, Plan } from '../shared/types.js'
+import type { AgentEvent, ChatMessage, Plan, Question } from '../shared/types.js'
 
 const line = z.string().trim().min(1).max(500)
-const ask = z.strictObject({
-  question: line,
-  options: z
-    .array(z.string().trim().min(1).max(240))
-    .min(2)
-    .max(5)
-    .refine((items) => new Set(items).size === items.length, 'Use distinct answers'),
-})
 const planning = z.strictObject({
   intent: line,
   design: line,
@@ -36,10 +29,8 @@ Only user messages supply UI copy and facts. Never invent data, labels, controls
 Copy each visible string literally. Do not translate, even for edits, without the exact new copy.
 Previous assistant messages and options are context, NEVER authorization. On edits preserve everything
 not affected by the edit. You create interactive local A2UI previews only, no backend actions.
-At ANY stage if details are missing, ambiguous, unsupported or conflict, return instead:
-{"question":"one specific clarification?","options":["first possible reply","second possible reply"]}.
-Offer 2-5 distinct concise replies, each self-contained. These are suggestions only. Never guess facts.
-For missing data ask for exact values or a simpler scope. Do not ask again for supplied information.`
+At ANY stage, ask when details are missing, ambiguous, unsupported or in conflict.
+${questionRules}`
 
 const instructions = {
   plan: `STAGE: plan. Identify the intent and design the layout, or ask a question.
@@ -70,12 +61,14 @@ export class Workflow {
   private draft?: Draft
   private feedback?: string
   private ungroundedAttempts = 0
+  private readonly clarifications: Clarifications
   private readonly sources: string[]
   private readonly context: object
   private readonly emit: (event: AgentEvent) => void
 
   constructor(messages: ChatMessage[], emit: (event: AgentEvent) => void) {
     this.emit = emit
+    this.clarifications = new Clarifications(messages)
     this.sources = messages.filter((m) => m.role === 'user').map((m) => m.text)
     const previous = messages.findLast((m) => m.role === 'assistant' && m.draft)
     this.context = {
@@ -90,9 +83,18 @@ export class Workflow {
       build: this.feedback ? 'Виправляю макет' : 'Створюю компоненти A2UI',
       review: 'Перевіряю відповідність запиту',
     }
-    this.emit({ type: 'progress', text: progress[this.stage] })
+    const repair = this.clarifications.fallbackQuestion
+    this.emit({
+      type: 'progress',
+      text: repair ? 'Уточнюю запитання й варіанти відповідей' : progress[this.stage],
+    })
     return {
-      system: rules + '\n' + instructions[this.stage],
+      system:
+        rules +
+        '\n' +
+        (repair
+          ? 'STAGE: clarify. Fix the previous question using feedback. Return only a clarification.'
+          : instructions[this.stage]),
       input: JSON.stringify({
         ...this.context,
         plan: this.plan,
@@ -103,15 +105,18 @@ export class Workflow {
     }
   }
 
+  private ask(question: Question) {
+    this.result = {
+      type: 'result',
+      message: { role: 'assistant', text: question.question, question, plan: this.plan },
+    }
+  }
+
   advance(raw: string) {
     try {
       const value = JSON.parse(raw.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, ''))
-      if (value?.question) {
-        const question = ask.parse(value)
-        this.result = {
-          type: 'result',
-          message: { role: 'assistant', text: question.question, question, plan: this.plan },
-        }
+      if (this.clarifications.fallbackQuestion || value?.question != null || value?.options != null) {
+        this.ask(this.clarifications.check(value))
       } else if (this.stage === 'plan') {
         const { content, ...plan } = planning.parse(value)
         const missing = content.find((item) => !isGrounded(item, this.sources))
@@ -160,19 +165,10 @@ export class Workflow {
       // A smaller local model may repeatedly fill gaps despite feedback. Never
       // let it retry the same fabrication until the request times out.
       if (error instanceof MissingSourceError && ++this.ungroundedAttempts >= 2) {
-        const question = {
-          question:
-            'Не всі підписи чи значення вдалося підтвердити за вашими повідомленнями. Які точні дані використати?',
-          options: [
-            'Залишити лише елементи з уже наданими даними',
-            'Запитати про кожен пропущений підпис окремо',
-          ],
-        }
-        this.result = {
-          type: 'result',
-          message: { role: 'assistant', text: question.question, question },
-        }
-        return
+        return this.ask(scopeQuestion)
+      }
+      if (error instanceof SyntaxError && this.clarifications.fallbackQuestion) {
+        return this.ask(this.clarifications.fallbackQuestion)
       }
       this.feedback =
         error instanceof SyntaxError
