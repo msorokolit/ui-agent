@@ -2,7 +2,7 @@ import type { ChatMessage, Question } from '../shared/types.js'
 import { Clarification, directAnswers, singleQuestion } from '../shared/clarification.js'
 
 export const questionRules = `When a decision is missing, return only {"question":"one short question?","options":["answer A","answer B"]}.
-Ask about ONE unresolved decision per turn. For a multi-step flow, confirm the steps first,
+Ask about ONE unresolved decision per turn. For a multi-step flow, ask which steps exist only if unknown,
 then work through the user's steps in order. Ask about fields separately from buttons.
 Each button sends its text as the user's entire answer. Offer 2-5 different, concrete alternatives
 in the user's language, at most 120 characters each. All must answer the SAME question.
@@ -35,6 +35,10 @@ export class Clarifications {
 
   get fallbackQuestion() {
     return this.fallback
+  }
+
+  resetRepair() {
+    this.fallback = undefined
   }
 
   check(value: unknown): Question {

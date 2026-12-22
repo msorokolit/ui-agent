@@ -46,6 +46,45 @@ test('repairs instruction-like answers and advances one registration decision at
   await expect(field).toBeFocused()
 })
 
+test('uses local navigation without asking for step buttons on a fully specified form', async ({
+  page,
+}) => {
+  let requests = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/chat')) requests++
+  })
+  await page.goto('/')
+  const field = page.getByLabel('Повідомлення')
+  await field.fill(
+    'Створи багатокрокову форму реєстрації. Крок 1 — поле «Ім’я». Крок 2 — поле «Пароль». Крок 3 — кнопка «Завершити реєстрацію».',
+  )
+  await field.press('Enter')
+
+  const name = page.getByLabel('Ім’я', { exact: true })
+  const password = page.getByLabel('Пароль', { exact: true })
+  const next = page.getByRole('button', { name: 'Далі', exact: true })
+  const back = page.getByRole('button', { name: 'Назад', exact: true })
+  const finish = page.getByRole('button', { name: 'Завершити реєстрацію', exact: true })
+
+  await expect(name).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('.answers')).toHaveCount(0)
+  await expect(page.getByText(/чи потрібно додати кнопки/)).toHaveCount(0)
+  await expect(password).toBeHidden()
+  await expect(finish).toBeHidden()
+  await name.fill('Ольга')
+  await next.click()
+  await expect(name).toBeHidden()
+  await password.fill('test-password')
+  await next.click()
+  await expect(password).toBeHidden()
+  await expect(finish).toBeVisible()
+  await back.click()
+  await expect(password).toHaveValue('test-password')
+  await back.click()
+  await expect(name).toHaveValue('Ольга')
+  expect(requests).toBe(1)
+})
+
 for (const mobile of [false, true]) {
   test('clarify, render, restore chat ' + (mobile ? 'mobile' : 'desktop'), async ({ page }) => {
     if (mobile) await page.setViewportSize({ width: 375, height: 730 })
@@ -109,4 +148,33 @@ test('a restored legacy question can be regenerated without submitting instructi
   expect((await next).postDataJSON().messages).toEqual([original])
   await expect(page.getByRole('button', { name: '3 кроки', exact: true })).toBeVisible()
   await expect(page.getByText(original.text)).toHaveCount(1)
+})
+
+test('a saved redundant prompt can resume without sending a simulated answer', async ({ page }) => {
+  const original = {
+    role: 'user',
+    text: 'Створи багатокрокову форму реєстрації. Поля «Ім’я», «Пароль», кнопка «Завершити реєстрацію».',
+  }
+  const question = { question: 'Чи додати кнопку «Далі»?', options: ['Так', 'Ні'] }
+  await page.addInitScript(
+    ({ original, question }) => {
+      localStorage.setItem(
+        'a2ui.chats.v1',
+        JSON.stringify([
+          {
+            id: 'old',
+            provider: 'lmstudio',
+            messages: [original, { role: 'assistant', text: question.question, question }],
+          },
+        ]),
+      )
+    },
+    { original, question },
+  )
+  await page.goto('/')
+  await expect(page.getByText(question.question)).toHaveCount(0)
+  const next = page.waitForRequest('**/api/chat')
+  await page.getByText('Продовжити створення макета').click()
+  expect((await next).postDataJSON().messages).toEqual([original])
+  await expect(page.getByRole('button', { name: 'Далі', exact: true })).toBeVisible({ timeout: 15000 })
 })

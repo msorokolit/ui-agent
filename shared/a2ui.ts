@@ -13,6 +13,14 @@ const id = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,47}$/)
 const text = z.string().trim().min(1).max(1200)
 const children = z.array(id).min(1).max(79)
 const Component = z.discriminatedUnion('component', [
+  z.strictObject({
+    id: z.literal('root'),
+    component: z.literal('Steps'),
+    children: children.min(2),
+    nextLabel: text.optional(),
+    backLabel: text.optional(),
+    navigation: z.enum(['default', 'tabs', 'forward']).optional(),
+  }),
   z.strictObject({ id, component: z.literal('Column'), children }),
   z.strictObject({ id, component: z.literal('Row'), children }),
   z.strictObject({ id, component: z.literal('Card'), children: children.length(1) }),
@@ -45,10 +53,15 @@ const Component = z.discriminatedUnion('component', [
 ])
 export const DraftSchema = z.strictObject({ components: z.array(Component).min(1).max(80) })
 export type Draft = z.infer<typeof DraftSchema>
+export type StepControls = Pick<
+  Extract<Draft['components'][number], { component: 'Steps' }>,
+  'navigation' | 'backLabel' | 'nextLabel'
+>
 export type SurfaceMessages = [CreateSurfaceMessage, UpdateComponentsMessage, UpdateDataModelMessage]
 
 export const DRAFT_PROMPT = `Return {"components":[...]} as a flat tree of 1-80 objects. Each has a unique "id" (ASCII letter then up to 47 letters, digits, - or _) and "component". Root id "root". Max depth 12. No orphan or reused nodes.
 Column and Row require "children" (nonempty array of child IDs in order). Card requires "children" with exactly one ID. Divider has no other keys.
+For a multi-step form use {"id":"root","component":"Steps","children":["step1","step2"]} with one child ID per step (at least two). Navigation is built in. Never ask for or emit its buttons. Only if explicitly requested, set "nextLabel" or "backLabel" to exact user text. Optional "navigation": "default" (Next/Back), "forward" (no Back), "tabs" (numbers only). Omit unused labels.
 Text, Button, TextField, CheckBox and ChoicePicker require "text" (literal label or content from user, case-sensitive). ChoicePicker also requires "options" (1-30 distinct literal strings from user).
 Optional "variant" only on Text (h1|h2|h3|body|caption), Button (primary|default|borderless) or TextField (shortText|longText|number|obscured|date|time). No other keys. Never add examples, actions, defaults, filler or unrequested components.`
 
@@ -79,6 +92,21 @@ function validateTree({ components }: Draft, userTurns: readonly string[]) {
     if (depth > 12) throw new Error('Tree depth exceeds 12')
     seen.add(id)
     if ('children' in node) node.children.forEach((child) => visit(child, depth + 1))
+    if (node.component === 'Steps') {
+      if (
+        (node.navigation === 'tabs' && (node.nextLabel || node.backLabel)) ||
+        (node.navigation === 'forward' && node.backLabel)
+      ) {
+        throw new Error('Remove unused navigation labels')
+      }
+      for (const label of [node.nextLabel, node.backLabel]) {
+        if (label && !isGrounded(label, userTurns)) {
+          throw new MissingSourceError(
+            'Ungrounded navigation label. Omit it to use the built-in control.',
+          )
+        }
+      }
+    }
     if ('text' in node && !isGrounded(node.text, userTurns)) {
       throw new MissingSourceError(`Ungrounded text at ${id}. Copy exact user text or ask for it.`)
     }
@@ -99,10 +127,18 @@ export function compileSurface(input: unknown, userTurns: readonly string[]): Su
   validateTree(draft, userTurns)
   const surfaceId = 'canvas'
   const fields: Record<string, string | boolean | string[]> = {}
+  const value: { fields: typeof fields; steps?: StepControls } = { fields }
   const components: UpdateComponentsMessage['updateComponents']['components'] = []
   for (const node of draft.components) {
     const { component, id } = node
     switch (node.component) {
+      case 'Steps': {
+        const { id, component, children, ...controls } = node
+        value.steps = controls
+        const tabs = children.map((child, index) => ({ title: String(index + 1), child }))
+        components.push({ id, component: 'Tabs', tabs })
+        break
+      }
       case 'Card':
         components.push({ id, component, child: node.children[0] })
         break
@@ -156,7 +192,7 @@ export function compileSurface(input: unknown, userTurns: readonly string[]): Su
   const messages: SurfaceMessages = [
     { version: 'v0.9', createSurface: { surfaceId, catalogId: basicCatalog.id } },
     { version: 'v0.9', updateComponents: { surfaceId, components } },
-    { version: 'v0.9', updateDataModel: { surfaceId, path: '/', value: { fields } } },
+    { version: 'v0.9', updateDataModel: { surfaceId, path: '/', value } },
   ]
   // Run the same protocol processor on the server before accepting a revision.
   const processor = new MessageProcessor([basicCatalog])

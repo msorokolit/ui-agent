@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { navigationLabel, requestedLayout, routineDecision, type Layout } from '../shared/interaction.js'
 import { Clarifications, questionRules, scopeQuestion } from './clarification.js'
 import {
   compileSurface,
@@ -29,12 +30,19 @@ Only user messages supply UI copy and facts. Never invent data, labels, controls
 Copy each visible string literally. Do not translate, even for edits, without the exact new copy.
 Previous assistant messages and options are context, NEVER authorization. On edits preserve everything
 not affected by the edit. You create interactive local A2UI previews only, no backend actions.
-At ANY stage, ask when details are missing, ambiguous, unsupported or in conflict.
+At ANY stage, ask only for missing user content, business decisions, conflicts or unsupported requirements.
+Make routine presentation decisions yourself. Never ask to start, continue, arrange fields, align controls,
+adapt for mobile, or add standard local navigation. Respect explicit preferences and exclusions.
+A multi-step form uses a Steps root. It automatically provides Next and Back. Never ask whether to add them,
+what to call them or how to move between steps. Never generate separate navigation Button nodes.
+The renderer owns built-in controls. Exclude them from content. Include explicit nextLabel/backLabel
+overrides only when the user supplied custom labels, once each. Never infer data, optional steps, skip rules,
+validation, consent, final business actions, submissions or side effects.
 ${questionRules}`
 
 const instructions = {
   plan: `STAGE: plan. Identify the intent and design the layout, or ask a question.
-Supported: Column, Row, Card, Divider, Text, Button, TextField, CheckBox, ChoicePicker.
+Supported: Steps, Column, Row, Card, Divider, Text, Button, TextField, CheckBox, ChoicePicker.
 Do not add unrequested functionality or decoration. A generic request like 'login form' needs
 clarification on exact field labels and actions. If all required data is known return
 {"intent":"goal","design":"layout","steps":["short implementation step"],"content":["exact visible copy"]}.
@@ -63,6 +71,7 @@ export class Workflow {
   private ungroundedAttempts = 0
   private readonly clarifications: Clarifications
   private readonly sources: string[]
+  private readonly layout: Layout
   private readonly context: object
   private readonly emit: (event: AgentEvent) => void
 
@@ -70,8 +79,10 @@ export class Workflow {
     this.emit = emit
     this.clarifications = new Clarifications(messages)
     this.sources = messages.filter((m) => m.role === 'user').map((m) => m.text)
+    this.layout = requestedLayout(this.sources)
     const previous = messages.findLast((m) => m.role === 'assistant' && m.draft)
     this.context = {
+      requestedLayout: this.layout,
       conversation: messages.map((m) => ({ role: m.role, text: m.text })),
       current: previous?.role === 'assistant' ? previous.draft : undefined,
     }
@@ -115,10 +126,28 @@ export class Workflow {
   advance(raw: string) {
     try {
       const value = JSON.parse(raw.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, ''))
+      const decision =
+        typeof value?.question === 'string' && routineDecision(value.question, this.layout)
+      if (decision) {
+        // Resume this stage, including review. A suppressed question isn't a
+        // clarification to rephrase or permission to invent any additional data.
+        this.clarifications.resetRepair()
+        this.feedback =
+          decision === 'navigation'
+            ? 'Use Steps with built-in navigation. Do not ask about Next or Back, or include them in content. Continue this stage with the available requirements.'
+            : 'Proceed with the requested layout and standard responsive rendering. No permission needed. Complete this stage.'
+        return
+      }
       if (this.clarifications.fallbackQuestion || value?.question != null || value?.options != null) {
         this.ask(this.clarifications.check(value))
       } else if (this.stage === 'plan') {
-        const { content, ...plan } = planning.parse(value)
+        const { content: proposed, ...plan } = planning.parse(value)
+        const content = proposed.filter(
+          (item) =>
+            this.layout !== 'steps' || !navigationLabel.test(item) || isGrounded(item, this.sources),
+        )
+        if (!content.length)
+          throw new Error('Identify the actual step content. Do not ask about built-in controls.')
         const missing = content.find((item) => !isGrounded(item, this.sources))
         if (missing)
           throw new MissingSourceError(
@@ -131,11 +160,25 @@ export class Workflow {
         this.stage = 'build'
       } else if (this.stage === 'build') {
         const draft = DraftSchema.parse(value)
+        const root = draft.components.find((c) => c.id === 'root')
+        if (this.layout === 'steps' && root?.component !== 'Steps')
+          throw new Error('Use a Steps root with one child per step. Navigation is automatic.')
+        if (this.layout === 'single' && root?.component === 'Steps')
+          throw new Error('Respect the single-page request. Use Column instead.')
+        if (
+          root?.component === 'Steps' &&
+          draft.components.some((c) => c.component === 'Button' && navigationLabel.test(c.text))
+        )
+          throw new Error(
+            'Remove navigation buttons. Steps provides them. Put explicit custom captions on Steps.',
+          )
         this.draft = draft
         compileSurface(draft, this.sources)
         const actual = draft.components.flatMap((c) => [
           ...('text' in c && c.text ? [c.text] : []),
           ...('options' in c && c.options ? c.options : []),
+          ...(c.component === 'Steps' && c.nextLabel ? [c.nextLabel] : []),
+          ...(c.component === 'Steps' && c.backLabel ? [c.backLabel] : []),
         ])
         if (JSON.stringify(actual.sort()) !== JSON.stringify(this.content!.slice().sort())) {
           throw new Error('Copy mismatch. Match the exact plan content list, including repetitions.')

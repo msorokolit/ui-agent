@@ -41,6 +41,29 @@
   min-width: 0;
 }
 
+.ui-surface .ui-row > .ui-action {
+  flex: 1 1 100px;
+}
+
+.ui-surface .ui-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ui-surface .ui-tabs button {
+  min-width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+
+.ui-surface .ui-tabs button[aria-current] {
+  background: var(--action);
+  color: #fff;
+  border-color: transparent;
+}
+
 .ui-surface .ui-row > .ui-cell > a2ui-react-card > .ui-card {
   height: 100%;
 }

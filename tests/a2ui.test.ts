@@ -100,3 +100,39 @@ test('rejects disconnected, cyclic, incomplete, repeated and excessively deep tr
     /depth/,
   )
 })
+
+test('compiles multi-step navigation into A2UI Tabs and preserves field bindings', () => {
+  const build = (controls = {}) =>
+    compileSurface(
+      {
+        components: [
+          { id: 'root', component: 'Steps', children: ['name', 'mail'], ...controls },
+          { id: 'name', component: 'TextField', text: 'Ім’я' },
+          { id: 'mail', component: 'TextField', text: 'Пошта' },
+        ],
+      },
+      ['Два кроки. Ім’я і Пошта.', 'Перейти', 'Повернутись'],
+    )
+  const [, update, data] = build()
+  assert.deepEqual(update.updateComponents.components[0], {
+    id: 'root',
+    component: 'Tabs',
+    tabs: [
+      { title: '1', child: 'name' },
+      { title: '2', child: 'mail' },
+    ],
+  })
+  assert.deepEqual(data.updateDataModel.value, { fields: { field_name: '', field_mail: '' }, steps: {} })
+  for (const controls of [
+    { nextLabel: 'Перейти', backLabel: 'Повернутись' },
+    { navigation: 'tabs' },
+    { navigation: 'forward', nextLabel: 'Перейти' },
+  ]) {
+    assert.deepEqual(build(controls)[2].updateDataModel.value.steps, controls)
+  }
+  assert.throws(() => build({ nextLabel: 'Інше' }), /Ungrounded/)
+  assert.throws(() => build({ navigation: 'tabs', nextLabel: 'Перейти' }), /unused/)
+  assert.throws(() => build({ navigation: 'forward', backLabel: 'Повернутись' }), /unused/)
+  assert.throws(() => build({ children: ['name'] }))
+  assert.throws(() => build({ id: 'nested' }))
+})

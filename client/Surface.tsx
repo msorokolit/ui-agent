@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import {
   A2uiSurface,
   createComponentImplementation as implement,
+  useA2uiSurface,
   type ReactComponentImplementation,
 } from '@a2ui/react'
 import { Catalog, MessageProcessor, type ResolvedChildRef, type SurfaceModel } from '@a2ui/web_core'
@@ -15,10 +16,11 @@ import {
   DateTimeInputApi,
   DividerApi,
   RowApi,
+  TabsApi,
   TextApi,
   TextFieldApi,
 } from '@a2ui/web_core/v0_9/basic_catalog'
-import type { SurfaceMessages } from '../shared/a2ui.js'
+import type { StepControls, SurfaceMessages } from '../shared/a2ui.js'
 import './surface.css'
 
 function children(ids: (string | ResolvedChildRef)[], build: (id: string, path?: string) => ReactNode) {
@@ -35,6 +37,50 @@ function children(ids: (string | ResolvedChildRef)[], build: (id: string, path?:
 // Only the compiled subset is registered. No URL, HTML, Markdown, function
 // calls, scripting or external resources, even when replaying an old surface.
 const catalog = new Catalog(basicCatalog.id, basicCatalog.protocolVersion, [
+  implement(TabsApi, function Steps({ props, buildChild }) {
+    const [step, setStep] = useState(0)
+    const { navigation, nextLabel, backLabel } =
+      useA2uiSurface()?.dataModel.get<StepControls>('/steps') ?? {}
+    const back = step > 0 && navigation !== 'forward'
+    const next = step < props.tabs.length - 1
+    return (
+      <div className="ui-column">
+        {navigation === 'tabs' && (
+          <div className="ui-tabs" role="group" aria-label="Кроки">
+            {props.tabs.map(({ title, child }, index) => (
+              <button
+                key={child}
+                type="button"
+                aria-current={index === step ? 'step' : undefined}
+                onClick={() => setStep(index)}
+              >
+                {title}
+              </button>
+            ))}
+          </div>
+        )}
+        {props.tabs.map(({ child }, index) => (
+          <div key={child} hidden={index !== step}>
+            {buildChild(child)}
+          </div>
+        ))}
+        {navigation !== 'tabs' && (back || next) && (
+          <div className="ui-row">
+            {back && (
+              <button type="button" className="ui-action" onClick={() => setStep(step - 1)}>
+                {backLabel ?? 'Назад'}
+              </button>
+            )}
+            {next && (
+              <button type="button" className="ui-action ui-primary" onClick={() => setStep(step + 1)}>
+                {nextLabel ?? 'Далі'}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }),
   implement(RowApi, ({ props, buildChild }) => (
     <div className="ui-row">{children(props.children, buildChild)}</div>
   )),

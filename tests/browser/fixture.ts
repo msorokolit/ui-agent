@@ -24,6 +24,36 @@ function registrationReply(text: string, feedback?: string) {
   }
 }
 
+function completeRegistrationReply(system: string, feedback?: string) {
+  if (system.includes('STAGE: build')) {
+    return {
+      components: [
+        { id: 'root', component: 'Steps', children: ['a', 'b', 'c'] },
+        { id: 'a', component: 'TextField', text: 'Ім’я' },
+        { id: 'b', component: 'TextField', text: 'Пароль', variant: 'obscured' },
+        { id: 'c', component: 'Button', text: 'Завершити реєстрацію' },
+      ],
+    }
+  }
+  if (system.includes('STAGE: review')) return { approved: true }
+  if (!feedback) {
+    return {
+      question:
+        'Щоб завершити макет форми, чи потрібно додати кнопки «Наступний» (або аналогічні кнопки переходу) між кроками «Особиста інформація» та «Пароль та дані входу», а також між «Пароль та дані входу» та «Підтвердження акаунта»?',
+      options: [
+        'Так, додати кнопки «Наступний»',
+        'Ні, лише поля та кінцева кнопка «Завершити реєстрацію»',
+      ],
+    }
+  }
+  return {
+    intent: 'Багатокрокова форма реєстрації',
+    design: 'Три послідовні кроки',
+    steps: ['Додати поле імені', 'Додати поле пароля', 'Додати кнопку завершення'],
+    content: ['Ім’я', 'Пароль', 'Завершити реєстрацію'],
+  }
+}
+
 // Only the remote model is simulated. All UI, NDJSON streaming, tools and checks run normally.
 const model = express()
 model.use(express.json())
@@ -32,16 +62,20 @@ model.post('/v1/chat/completions', (req, res) => {
   const [system, input] = req.body.messages
   const { conversation, feedback } = JSON.parse(input.content)
   const text = conversation.at(-1).text
-  const result =
-    conversation[0].text === 'Зроби багатокрокову форму реєстрації'
-      ? registrationReply(text, feedback)
-      : conversation.length === 1
-        ? { question: 'Яке поле додати?', options: ['Ім’я', 'Email'] }
-        : system.content.includes('STAGE: plan')
-          ? { intent: 'Форма', design: 'Поле', steps: ['Додати поле'], content: [text] }
-          : system.content.includes('STAGE: build')
-            ? { components: [{ id: 'root', component: 'TextField', text }] }
-            : { approved: true }
+  let result
+  if (conversation[0].text.startsWith('Створи багатокрокову форму реєстрації.')) {
+    result = completeRegistrationReply(system.content, feedback)
+  } else if (conversation[0].text === 'Зроби багатокрокову форму реєстрації') {
+    result = registrationReply(text, feedback)
+  } else if (conversation.length === 1) {
+    result = { question: 'Яке поле додати?', options: ['Ім’я', 'Email'] }
+  } else if (system.content.includes('STAGE: plan')) {
+    result = { intent: 'Форма', design: 'Поле', steps: ['Додати поле'], content: [text] }
+  } else if (system.content.includes('STAGE: build')) {
+    result = { components: [{ id: 'root', component: 'TextField', text }] }
+  } else {
+    result = { approved: true }
+  }
   res.json({
     id: 'chat',
     object: 'chat.completion',
